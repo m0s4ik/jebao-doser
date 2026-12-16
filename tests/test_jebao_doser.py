@@ -5,7 +5,7 @@ import struct
 
 from jebao_doser import Doser, dosing, interval, schedule
 from jebao_doser.protocol import (
-    CMD_P0_REPLY, CMD_P0_REPORT, DeviceInfo, _parse_discovery, build_packet, parse_packet, read_packet, status_payload,
+    CMD_P0_REPLY, CMD_P0_REPORT, DeviceInfo, _parse_discovery, _parse_info, build_packet, parse_packet, read_packet, status_payload,
 )
 from jebao_doser.schema import BUNDLED, load_file
 
@@ -123,3 +123,17 @@ def test_schedule_enabled():
     from jebao_doser import schedule_enabled
     s = DP.decode(status_bytes())
     assert [h for h in range(1, 9) if schedule_enabled(s, h)] == [1, 2, 3, 5, 6]
+
+
+def test_info_reply_esp8266():
+    # DOSER 3.1 (ESP8266): the version string before the product key also looks like 32 hex characters
+    pk = "778ea24746c14a8886eee24ec7922412"
+    data = b"00ESP82604020037030101000303000000000002" + b"\x00" * 11 + struct.pack(">H", 32) + pk.encode()
+    info = _parse_info("10.0.0.5", data)
+    assert info.product_key == pk
+    assert info.module == "00ESP826" and info.firmware == "04020037"
+
+
+def test_info_reply_without_length_prefix():
+    data = b"00ESP32\x00" + b"04020037" + b"\x00" * 4 + PK.encode()
+    assert _parse_info("10.0.0.5", data).product_key == PK

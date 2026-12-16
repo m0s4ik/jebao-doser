@@ -16,7 +16,7 @@ from .schema import DataPoints, SchemaError, async_get_schema
 
 _LOGGER = logging.getLogger(__name__)
 
-PING_INTERVAL = 20
+PING_INTERVAL = 4  # the DOSER 3.1 (ESP8266) closes a connection after about 10 s without traffic
 SILENCE_LIMIT = 60
 SCHEDULE_SLOTS = 24
 MAX_DOSE_SECONDS = 120  # safety limit for one manual dose

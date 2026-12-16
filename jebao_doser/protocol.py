@@ -37,6 +37,7 @@ ACTION_REPORT = 0x04
 TIMEOUT = 10
 
 _PRODUCT_KEY = re.compile(rb"[0-9a-f]{32}")
+_PRODUCT_KEY_FIELD = re.compile(rb"\x00\x20([0-9a-f]{32})")
 
 
 class ProtocolError(Exception):
@@ -147,12 +148,7 @@ class Session:
             raise ProtocolError("login refused")
 
     async def info(self, host: str = "") -> DeviceInfo:
-        data = await self.request(CMD_INFO_REQ, b"", CMD_INFO_RESP)
-        m = _PRODUCT_KEY.search(data)
-        if not m:
-            raise ProtocolError("no product key in device info")
-        text = lambda b: b.rstrip(b"\x00").decode("ascii", "replace") or None  # noqa: E731
-        return DeviceInfo(host=host, product_key=m.group().decode(), module=text(data[0:8]), firmware=text(data[8:16]))
+        return _parse_info(host, await self.request(CMD_INFO_REQ, b"", CMD_INFO_RESP))
 
     def send_read(self) -> None:
         self._sn = (self._sn + 1) & 0xFFFFFFFF
@@ -176,6 +172,21 @@ def status_payload(cmd: int, payload: bytes, length: int) -> bytes | None:
         if len(body) == 1 + length and body[0] in (ACTION_READ_REPLY, ACTION_REPORT):
             return body[1:]
     return None
+
+
+def _parse_info(host: str, data: bytes) -> DeviceInfo:
+    """Device info reply (0x0014). The product key follows a 2-byte length (0x0020).
+
+    Look for that length first: on ESP8266 modules the version string before it
+    (e.g. "00ESP82604020037030101000303000000000002") also holds 32 characters
+    that look like hex.
+    """
+    m = _PRODUCT_KEY_FIELD.search(data)
+    key = m.group(1) if m else (n.group() if (n := _PRODUCT_KEY.search(data)) else None)
+    if key is None:
+        raise ProtocolError("no product key in device info")
+    text = lambda b: b.rstrip(b"\x00").decode("ascii", "replace") or None  # noqa: E731
+    return DeviceInfo(host=host, product_key=key.decode(), module=text(data[0:8]), firmware=text(data[8:16]))
 
 
 def _parse_discovery(host: str, payload: bytes) -> DeviceInfo | None:
